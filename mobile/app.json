@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Satapara Parivar",
+    "slug": "satapara-parivar",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#6E1423"
+    },
+    "android": {
+      "package": "in.sataparaparivar.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#6E1423"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "in.sataparaparivar.app",
+      "supportsTablet": true
+    },
+    "plugins": [
+      "expo-notifications"
+    ],
+    "extra": {
+      "tagline": "એક પરિવાર, એક ઓળખ, એક નેટવર્ક"
+    }
+  }
+}

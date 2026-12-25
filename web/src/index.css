@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', system-ui, sans-serif;
+  }
+
+  .heritage-pattern {
+    background-image: radial-gradient(rgba(201, 154, 46, 0.14) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .gold-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #c99a2e, transparent);
+  }
+}
+
+@layer components {
+  .card-heritage {
+    @apply bg-cream-50 dark:bg-[#1E1618] border border-cream-300/80 dark:border-white/10 rounded-2xl shadow-sm hover:shadow-heritage transition-all duration-200;
+  }
+
+  .btn-maroon {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-maroon-600 hover:bg-maroon-700 text-cream-50 font-semibold px-5 py-2.5 transition-all duration-200 shadow-sm active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gold-500 hover:bg-gold-600 text-maroon-900 font-semibold px-5 py-2.5 transition-all duration-200 shadow-gold active:scale-[0.98] disabled:opacity-60;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-maroon-600/30 dark:border-gold-400/40 text-maroon-700 dark:text-gold-200 hover:bg-maroon-50 dark:hover:bg-white/5 font-semibold px-4 py-2 transition-all duration-200;
+  }
+
+  .input-heritage {
+    @apply w-full rounded-xl border border-cream-300 dark:border-white/15 bg-white dark:bg-[#161012] px-4 py-2.5 text-sm text-[#2A1B1E] dark:text-[#F5EDE4] placeholder:text-[#8E7A74] focus:outline-none focus:ring-2 focus:ring-gold-400/60 focus:border-gold-500 transition;
+  }
+}

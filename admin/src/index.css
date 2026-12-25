@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .admin-card {
+    @apply bg-white rounded-2xl border border-[#EAE0D2] shadow-sm;
+  }
+  .admin-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-maroon-600 hover:bg-maroon-700 text-cream-50 font-semibold px-4 py-2 text-sm transition disabled:opacity-60;
+  }
+  .admin-btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#DFD2C0] hover:bg-cream-100 text-[#3F2D30] font-semibold px-4 py-2 text-sm transition;
+  }
+  .admin-input {
+    @apply w-full rounded-xl border border-[#DFD2C0] bg-white px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gold-500/40 focus:border-gold-500;
+  }
+}

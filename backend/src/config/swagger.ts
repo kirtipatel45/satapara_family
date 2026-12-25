@@ -1,0 +1,46 @@
+export const swaggerDocument = {
+  openapi: '3.0.3',
+  info: {
+    title: 'SATAPARA PARIVAR – Kadva Patidar Digital Family Network API',
+    version: '1.0.0',
+    description:
+      'Unified REST API serving the Public Website, Android Mobile App (React Native + Expo), and Super Admin Dashboard.',
+  },
+  servers: [{ url: '/api/v1', description: 'API v1' }],
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+    },
+  },
+  paths: {
+    '/health': { get: { tags: ['System'], summary: 'Health check & DB mode', responses: { 200: { description: 'OK' } } } },
+    '/dashboard/overview': { get: { tags: ['Dashboard'], summary: 'Community overview stats & previews', responses: { 200: { description: 'OK' } } } },
+    '/auth/send-otp': { post: { tags: ['Auth'], summary: 'Request OTP for login or registration', responses: { 200: { description: 'OTP issued' } } } },
+    '/auth/verify-otp-login': { post: { tags: ['Auth'], summary: 'Verify OTP and sign in', responses: { 200: { description: 'JWT + user' } } } },
+    '/auth/login': { post: { tags: ['Auth'], summary: 'Password login (Admin or Member)', responses: { 200: { description: 'JWT + user' } } } },
+    '/auth/register': { post: { tags: ['Auth'], summary: 'Register family with OTP (awaits Admin approval)', responses: { 201: { description: 'Created' } } } },
+    '/auth/me': { get: { tags: ['Auth'], security: [{ bearerAuth: [] }], summary: 'Current user profile', responses: { 200: { description: 'OK' } } } },
+    '/villages': { get: { tags: ['Villages'], summary: 'List all villages with family counts', responses: { 200: { description: 'OK' } } } },
+    '/families': {
+      get: { tags: ['Families'], summary: 'Search, filter, sort & paginate families', responses: { 200: { description: 'OK' } } },
+      post: { tags: ['Families'], security: [{ bearerAuth: [] }], summary: 'Create a family record', responses: { 201: { description: 'Created' } } },
+    },
+    '/families/check-duplicate': { post: { tags: ['Families'], summary: 'Detect duplicate family records', responses: { 200: { description: 'OK' } } } },
+    '/families/{familyId}': { get: { tags: ['Families'], summary: 'Get family details & members', responses: { 200: { description: 'OK' } } } },
+    '/families/{familyId}/tree': { get: { tags: ['Family Tree'], summary: 'Get hierarchical Digital Family Tree', responses: { 200: { description: 'OK' } } } },
+    '/families/{familyId}/export-pdf': { get: { tags: ['Exports'], summary: 'Download printable Family Directory PDF', responses: { 200: { description: 'PDF file' } } } },
+    '/members': { get: { tags: ['Members'], summary: 'List & search community members', responses: { 200: { description: 'OK' } } } },
+    '/members/check-duplicate': { post: { tags: ['Members'], summary: 'Detect duplicate member records', responses: { 200: { description: 'OK' } } } },
+    '/matrimonial': { get: { tags: ['Matrimonial'], summary: 'Browse verified matrimonial profiles', responses: { 200: { description: 'OK' } } } },
+    '/education': { get: { tags: ['Education & Career'], summary: 'Browse scholarships, jobs & achievements', responses: { 200: { description: 'OK' } } } },
+    '/businesses': { get: { tags: ['Business Directory'], summary: 'Browse community businesses', responses: { 200: { description: 'OK' } } } },
+    '/blood-donors': { get: { tags: ['Blood Donors'], summary: 'Search available blood donors', responses: { 200: { description: 'OK' } } } },
+    '/news': { get: { tags: ['Community'], summary: 'Community news articles', responses: { 200: { description: 'OK' } } } },
+    '/events': { get: { tags: ['Community'], summary: 'Upcoming & past events', responses: { 200: { description: 'OK' } } } },
+    '/gallery': { get: { tags: ['Community'], summary: 'Photo gallery', responses: { 200: { description: 'OK' } } } },
+    '/contact': { post: { tags: ['Contact'], summary: 'Submit contact inquiry', responses: { 201: { description: 'Created' } } } },
+    '/admin/analytics': { get: { tags: ['Admin'], security: [{ bearerAuth: [] }], summary: 'Analytics & chart datasets', responses: { 200: { description: 'OK' } } } },
+    '/admin/approvals': { get: { tags: ['Admin'], security: [{ bearerAuth: [] }], summary: 'Pending registrations with duplicate warnings', responses: { 200: { description: 'OK' } } } },
+    '/admin/exports/families-excel': { get: { tags: ['Exports'], security: [{ bearerAuth: [] }], summary: 'Export families & members Excel (.xlsx)', responses: { 200: { description: 'XLSX file' } } } },
+  },
+};
