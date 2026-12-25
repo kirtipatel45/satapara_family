@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { optionalAuth, requireAuth, type AuthedRequest } from '../middleware/auth';
 import { asyncHandler, validateBody } from '../middleware/validate';
 import {
+  deleteById,
   findById,
   findOne,
   generateNextCode,
@@ -22,6 +23,7 @@ import type {
   MatrimonialProfile,
   Member,
   NewsArticle,
+  User,
   Village,
 } from '../types';
 
@@ -267,6 +269,16 @@ router.post(
   validateBody(createFamilySchema),
   asyncHandler(async (req: AuthedRequest, res) => {
     const body = req.body as z.infer<typeof createFamilySchema>;
+    const isAdmin = ['super_admin', 'village_admin'].includes(req.user!.role);
+
+    if (!isAdmin && req.user!.familyId) {
+      res.status(403).json({
+        success: false,
+        message: 'You already have your own family registered. You can only edit your own family.',
+      });
+      return;
+    }
+
     const village = await findById<Village>('villages', body.villageId);
     if (!village) {
       res.status(400).json({ success: false, message: 'Village not found' });
@@ -287,16 +299,20 @@ router.post(
       });
       return;
     }
-    const isAdmin = ['super_admin', 'village_admin'].includes(req.user!.role);
+
     const familyId = await generateNextCode('families', 'familyId', 'SP-FAM');
+    const headMemberId = await generateNextCode('members', 'memberId', 'SP-MEM');
+    const headNameGu = body.headNameGu?.trim() || body.headNameEn;
+
     const created = await insertOne<Family>('families', {
       familyId,
       familyNameEn: `${body.headNameEn} Family`,
-      familyNameGu: `${body.headNameGu || body.headNameEn} પરિવાર`,
+      familyNameGu: `${headNameGu} પરિવાર`,
       surnameEn: body.surnameEn,
       surnameGu: body.surnameGu || 'સાતાપરા',
       headNameEn: body.headNameEn,
-      headNameGu: body.headNameGu || body.headNameEn,
+      headNameGu,
+      headMemberId,
       villageId: village.id,
       villageNameEn: village.nameEn,
       villageNameGu: village.nameGu,
@@ -316,6 +332,44 @@ router.post(
       verifiedBy: isAdmin ? req.user!.fullNameEn : undefined,
       verifiedAt: isAdmin ? new Date().toISOString() : undefined,
     });
+
+    await insertOne<Member>('members', {
+      memberId: headMemberId,
+      familyId,
+      villageId: village.id,
+      villageNameEn: village.nameEn,
+      villageNameGu: village.nameGu,
+      fullNameEn: body.headNameEn,
+      fullNameGu: headNameGu,
+      relationToHeadEn: 'Family Head',
+      relationToHeadGu: 'કુટુંબના મોભી',
+      isFamilyHead: true,
+      gender: 'male',
+      dob: '1985-01-01',
+      maritalStatus: 'married',
+      bloodGroup: 'Unknown',
+      isBloodDonor: false,
+      phone,
+      whatsappNumber: `91${phone}`,
+      email: body.email || undefined,
+      currentCityEn: body.currentCityEn,
+      currentCityGu: body.currentCityGu || body.currentCityEn,
+      isAlive: true,
+      generation: 1,
+      verificationStatus: isAdmin ? 'verified' : 'pending',
+    });
+
+    // Bind newly created family to this member account so they can manage ONLY their own family
+    let updatedUser = req.user!;
+    if (!isAdmin) {
+      const u = await updateById<User>('users', req.user!.id, {
+        familyId,
+        memberId: headMemberId,
+        villageId: village.id,
+      });
+      if (u) updatedUser = u;
+    }
+
     await writeAuditLog({
       actorId: req.user!.id,
       actorName: req.user!.fullNameEn,
@@ -325,7 +379,92 @@ router.post(
       entityId: familyId,
       details: `Created family ${created.familyNameEn} (${village.nameEn}).`,
     });
-    res.status(201).json({ success: true, data: created, duplicateWarnings: duplicates });
+
+    const { passwordHash: _ph, ...safeUser } = updatedUser;
+    res.status(201).json({ success: true, data: created, user: safeUser, duplicateWarnings: duplicates });
+  })
+);
+
+// Update own family (RBAC: member can ONLY edit their own family; admins can edit any)
+const updateFamilySchema = z.object({
+  headNameEn: z.string().min(2).optional(),
+  headNameGu: z.string().optional(),
+  villageId: z.string().optional(),
+  currentCityEn: z.string().min(2).optional(),
+  currentCityGu: z.string().optional(),
+  addressEn: z.string().min(4).optional(),
+  addressGu: z.string().optional(),
+  primaryPhone: z.string().min(8).optional(),
+  email: z.string().email().optional().or(z.literal('')),
+  gotra: z.string().optional(),
+  kuldevi: z.string().optional(),
+  photoUrl: z.string().optional(),
+});
+
+router.patch(
+  '/families/:familyId',
+  requireAuth,
+  validateBody(updateFamilySchema),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const key = req.params.familyId;
+    const family = await findOne<Family>('families', (f) => f.familyId === key || f.id === key);
+    if (!family) {
+      res.status(404).json({ success: false, message: 'Family not found' });
+      return;
+    }
+    const isAdmin = ['super_admin', 'village_admin'].includes(req.user!.role);
+    if (!isAdmin && req.user!.familyId !== family.familyId) {
+      res.status(403).json({
+        success: false,
+        message: 'Access denied: You can only edit your own family.',
+      });
+      return;
+    }
+
+    const body = req.body as z.infer<typeof updateFamilySchema>;
+    const patch: Partial<Family> = {};
+
+    if (body.headNameEn) {
+      patch.headNameEn = body.headNameEn;
+      patch.familyNameEn = `${body.headNameEn} Family`;
+    }
+    if (body.headNameGu !== undefined) {
+      patch.headNameGu = body.headNameGu || family.headNameEn;
+      patch.familyNameGu = `${body.headNameGu || family.headNameEn} પરિવાર`;
+    }
+    if (body.villageId) {
+      const village = await findById<Village>('villages', body.villageId);
+      if (village) {
+        patch.villageId = village.id;
+        patch.villageNameEn = village.nameEn;
+        patch.villageNameGu = village.nameGu;
+      }
+    }
+    if (body.currentCityEn) patch.currentCityEn = body.currentCityEn;
+    if (body.currentCityGu !== undefined) patch.currentCityGu = body.currentCityGu;
+    if (body.addressEn) patch.addressEn = body.addressEn;
+    if (body.addressGu !== undefined) patch.addressGu = body.addressGu;
+    if (body.primaryPhone) {
+      const phone = normalizePhone(body.primaryPhone);
+      patch.primaryPhone = phone;
+      patch.whatsappNumber = `91${phone}`;
+    }
+    if (body.email !== undefined) patch.email = body.email || undefined;
+    if (body.gotra !== undefined) patch.gotra = body.gotra;
+    if (body.kuldevi !== undefined) patch.kuldevi = body.kuldevi;
+    if (body.photoUrl !== undefined) patch.photoUrl = body.photoUrl;
+
+    const updated = await updateById<Family>('families', family.id, patch);
+    await writeAuditLog({
+      actorId: req.user!.id,
+      actorName: req.user!.fullNameEn,
+      actorRole: req.user!.role,
+      action: 'FAMILY_UPDATED',
+      entityType: 'Family',
+      entityId: family.familyId,
+      details: `Updated own family details.`,
+    });
+    res.json({ success: true, data: updated });
   })
 );
 
@@ -483,6 +622,90 @@ router.post(
     }
 
     res.status(201).json({ success: true, data: created });
+  })
+);
+
+// Update own family member (RBAC: member can ONLY edit members of their own family)
+const updateMemberSchema = z.object({
+  fullNameEn: z.string().min(2).optional(),
+  fullNameGu: z.string().optional(),
+  relationToHeadEn: z.string().min(2).optional(),
+  relationToHeadGu: z.string().optional(),
+  gender: z.enum(['male', 'female', 'other']).optional(),
+  dob: z.string().optional(),
+  maritalStatus: z.enum(['single', 'married', 'widowed', 'divorced']).optional(),
+  educationEn: z.string().optional(),
+  occupationEn: z.string().optional(),
+  businessName: z.string().optional(),
+  bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown']).optional(),
+  isBloodDonor: z.boolean().optional(),
+  phone: z.string().optional(),
+  generation: z.number().min(1).max(6).optional(),
+});
+
+router.patch(
+  '/members/:memberId',
+  requireAuth,
+  validateBody(updateMemberSchema),
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const key = req.params.memberId;
+    const member = await findOne<Member>('members', (m) => m.memberId === key || m.id === key);
+    if (!member) {
+      res.status(404).json({ success: false, message: 'Member not found' });
+      return;
+    }
+    const isAdmin = ['super_admin', 'village_admin'].includes(req.user!.role);
+    if (!isAdmin && req.user!.familyId !== member.familyId) {
+      res.status(403).json({
+        success: false,
+        message: 'Access denied: You can only edit members of your own family.',
+      });
+      return;
+    }
+    const body = req.body as z.infer<typeof updateMemberSchema>;
+    const patch: Partial<Member> = { ...body };
+    if (body.phone !== undefined) {
+      patch.phone = body.phone ? normalizePhone(body.phone) : undefined;
+      patch.whatsappNumber = body.phone ? `91${normalizePhone(body.phone)}` : undefined;
+    }
+    const updated = await updateById<Member>('members', member.id, patch);
+    res.json({ success: true, data: updated });
+  })
+);
+
+// Delete own family member (RBAC: member can ONLY delete non-head members of their own family)
+router.delete(
+  '/members/:memberId',
+  requireAuth,
+  asyncHandler(async (req: AuthedRequest, res) => {
+    const key = req.params.memberId;
+    const member = await findOne<Member>('members', (m) => m.memberId === key || m.id === key);
+    if (!member) {
+      res.status(404).json({ success: false, message: 'Member not found' });
+      return;
+    }
+    const isAdmin = ['super_admin', 'village_admin'].includes(req.user!.role);
+    if (!isAdmin && req.user!.familyId !== member.familyId) {
+      res.status(403).json({
+        success: false,
+        message: 'Access denied: You can only remove members from your own family.',
+      });
+      return;
+    }
+    if (!isAdmin && member.isFamilyHead) {
+      res.status(403).json({
+        success: false,
+        message: 'Cannot remove the Family Head. You can edit their details instead.',
+      });
+      return;
+    }
+    await deleteById('members', member.id);
+    const family = await findOne<Family>('families', (f) => f.familyId === member.familyId);
+    if (family) {
+      const remaining = (await listAll<Member>('members')).filter((m) => m.familyId === family.familyId);
+      await updateById<Family>('families', family.id, { memberCount: remaining.length });
+    }
+    res.json({ success: true, message: 'Member removed from your family.' });
   })
 );
 

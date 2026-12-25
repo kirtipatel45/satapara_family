@@ -1,80 +1,60 @@
-import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import { AlertTriangle, CheckCircle2, KeyRound, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { Lock, Mail, Phone, ShieldCheck, User, UserPlus } from 'lucide-react';
 import { api } from '../services/api';
-import type { RootState } from '../store';
-import { pick, type Village } from '../types';
+import { setCredentials, type RootState } from '../store';
 import { BrandLogo } from '../components/BrandLogo';
 
 export const RegisterPage: React.FC = () => {
   const lang = useSelector((s: RootState) => s.prefs.lang);
-  const [villages, setVillages] = useState<Village[]>([]);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
   const [form, setForm] = useState({
-    phone: '',
-    otp: '',
-    password: '',
     fullNameEn: '',
     fullNameGu: '',
+    phone: '',
     email: '',
-    villageId: '',
-    currentCityEn: '',
-    addressEn: '',
-    surnameEn: 'Satapara',
-    gotra: 'Kashyap',
-    bloodGroup: 'O+',
-    dob: '1988-01-01',
-    gender: 'male',
+    password: '',
+    confirmPassword: '',
   });
-  const [devOtp, setDevOtp] = useState('');
-  const [duplicates, setDuplicates] = useState<Array<{ reason: string }>>([]);
-  const [result, setResult] = useState<{ familyId: string; memberId: string } | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    api.get('/villages').then((r) => {
-      setVillages(r.data.data);
-      if (r.data.data[0]) setForm((f) => ({ ...f, villageId: r.data.data[0].id }));
-    });
-  }, []);
-
-  const handleSendOtp = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const res = await api.post('/auth/send-otp', { phone: form.phone, purpose: 'register' });
-      if (res.data.data?.devOtp) setDevOtp(res.data.data.devOtp);
-      setStep(2);
-    } catch (err: unknown) {
-      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Could not send OTP');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const checkDuplicates = async () => {
-    if (!form.fullNameEn || !form.villageId) return;
-    const res = await api.post('/families/check-duplicate', {
-      primaryPhone: form.phone,
-      headNameEn: form.fullNameEn,
-      surnameEn: form.surnameEn,
-      villageId: form.villageId,
-    });
-    setDuplicates(res.data.data.matches || []);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (form.phone.replace(/\D/g, '').length < 10) {
+      setError(lang === 'gu' ? 'કૃપા કરીને ૧૦ અંકનો સાચો મોબાઇલ નંબર દાખલ કરો.' : 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (form.password.length < 6) {
+      setError(lang === 'gu' ? 'પાસવર્ડ ઓછામાં ઓછા ૬ અક્ષરનો હોવો જોઈએ.' : 'Password must be at least 6 characters.');
+      return;
+    }
+    if (form.password !== form.confirmPassword) {
+      setError(lang === 'gu' ? 'બંને પાસવર્ડ સરખા નથી.' : 'Passwords do not match.');
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await api.post('/auth/register', form);
-      setResult(res.data.data);
-      setStep(3);
+      const res = await api.post('/auth/register', {
+        fullNameEn: form.fullNameEn.trim(),
+        fullNameGu: form.fullNameGu.trim() || undefined,
+        phone: form.phone.trim(),
+        email: form.email.trim() || undefined,
+        password: form.password,
+      });
+      dispatch(setCredentials({ token: res.data.data.token, user: res.data.data.user }));
+      navigate('/my-family');
     } catch (err: unknown) {
-      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Registration failed');
+      setError(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Registration failed. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -82,103 +62,121 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <div className="min-h-[82vh] flex items-center justify-center px-4 py-12 heritage-pattern">
-      <div className="card-heritage max-w-2xl w-full p-7 sm:p-9 space-y-6">
+      <div className="card-heritage max-w-lg w-full p-7 sm:p-9 space-y-6">
         <div className="flex flex-col items-center text-center gap-2">
           <BrandLogo />
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-maroon-800 dark:text-cream-50 mt-2">
-            {lang === 'gu' ? 'નવા પરિવારની નોંધણી' : 'Register Your Family'}
+            {lang === 'gu' ? 'નવું એકાઉન્ટ રજિસ્ટર કરો' : 'Create Member Account'}
           </h1>
           <p className="text-xs sm:text-sm text-[#6C5853] dark:text-[#C9B9B2]">
-            {lang === 'gu' ? 'મોબાઇલ OTP ચકાસણી અને સુપર એડમિન મંજૂરી બાદ એકાઉન્ટ સક્રિય થશે.' : 'Mobile OTP verification + Super Admin approval required before account activation.'}
+            {lang === 'gu'
+              ? 'રજિસ્ટર કરીને લોગિન થયા પછી તમે ફક્ત તમારો પોતાનો પરિવાર ઉમેરી અને અપડેટ કરી શકશો.'
+              : 'After signing up, you can add and edit only your own family securely.'}
           </p>
         </div>
 
-        {/* Steps indicator */}
-        <div className="flex items-center justify-center gap-3 text-xs font-semibold">
-          {['1. Mobile OTP', '2. Family Details', '3. Pending Approval'].map((s, i) => (
-            <span key={s} className={`px-3 py-1 rounded-full ${step === i + 1 ? 'bg-maroon-600 text-cream-50' : step > i + 1 ? 'bg-forest-600 text-cream-50' : 'bg-cream-200 dark:bg-white/10 text-[#6C5853]'}`}>
-              {s}
-            </span>
-          ))}
+        <div className="rounded-xl bg-forest-50 dark:bg-forest-800/30 border border-forest-600/20 p-3 flex items-center gap-2.5 text-xs text-forest-700 dark:text-emerald-200">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>
+            {lang === 'gu'
+              ? 'રોલ-આધારિત સુરક્ષા: દરેક સભ્ય ફક્ત પોતાનો પરિવાર જ એડિટ કરી શકે છે.'
+              : 'Role-Based Access: Members can only add or edit their own family — nothing else.'}
+          </span>
         </div>
 
-        {error && <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-medium">{error}</div>}
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-200 text-xs font-medium">
+            {error}
+          </div>
+        )}
 
-        {step === 1 && (
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="relative">
+            <User className="h-4 w-4 absolute left-3.5 top-3.5 text-[#8E7A74]" />
             <input
-              placeholder="Enter 10-digit Mobile Number"
+              required
+              placeholder={lang === 'gu' ? 'પૂરું નામ (English) *' : 'Full Name (English) *'}
+              value={form.fullNameEn}
+              onChange={(e) => setForm({ ...form, fullNameEn: e.target.value })}
+              className="input-heritage pl-10"
+            />
+          </div>
+
+          <input
+            placeholder={lang === 'gu' ? 'પૂરું નામ (ગુજરાતી - વૈકલ્પિક)' : 'Full Name in Gujarati (optional)'}
+            value={form.fullNameGu}
+            onChange={(e) => setForm({ ...form, fullNameGu: e.target.value })}
+            className="input-heritage"
+          />
+
+          <div className="relative">
+            <Phone className="h-4 w-4 absolute left-3.5 top-3.5 text-[#8E7A74]" />
+            <input
+              required
+              type="tel"
+              placeholder={lang === 'gu' ? '૧૦ અંકનો મોબાઇલ નંબર *' : '10-digit Mobile Number *'}
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              className="input-heritage"
+              className="input-heritage pl-10"
             />
-            <button onClick={handleSendOtp} disabled={loading || form.phone.length < 10} className="btn-maroon w-full">
-              <KeyRound className="h-4 w-4" /> {loading ? 'Sending OTP...' : 'Send Verification OTP'}
-            </button>
           </div>
-        )}
 
-        {step === 2 && (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {devOtp && (
-              <div className="p-3 rounded-xl bg-gold-50 border border-gold-300 text-gold-700 text-xs font-semibold flex items-center justify-between">
-                <span>Dev Mode OTP (auto-filled option):</span>
-                <button type="button" onClick={() => setForm({ ...form, otp: devOtp })} className="font-mono text-sm underline tracking-widest">
-                  {devOtp}
-                </button>
-              </div>
-            )}
+          <div className="relative">
+            <Mail className="h-4 w-4 absolute left-3.5 top-3.5 text-[#8E7A74]" />
+            <input
+              type="email"
+              placeholder={lang === 'gu' ? 'ઈમેઈલ (વૈકલ્પિક)' : 'Email (optional)'}
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className="input-heritage pl-10"
+            />
+          </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <input required maxLength={6} placeholder="6-digit OTP" value={form.otp} onChange={(e) => setForm({ ...form, otp: e.target.value })} className="input-heritage font-mono tracking-widest" />
-              <input required type="password" minLength={6} placeholder="Create Password (min 6 chars)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="input-heritage" />
-              <input required placeholder="Family Head Name (English)" value={form.fullNameEn} onBlur={checkDuplicates} onChange={(e) => setForm({ ...form, fullNameEn: e.target.value })} className="input-heritage" />
-              <input placeholder="કુટુંબ મોભીનું નામ (ગુજરાતી)" value={form.fullNameGu} onChange={(e) => setForm({ ...form, fullNameGu: e.target.value })} className="input-heritage" />
-              <select required value={form.villageId} onBlur={checkDuplicates} onChange={(e) => setForm({ ...form, villageId: e.target.value })} className="input-heritage">
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>{pick(lang, v.nameEn, v.nameGu)}</option>
-                ))}
-              </select>
-              <input required placeholder="Current City (e.g. Ahmedabad)" value={form.currentCityEn} onChange={(e) => setForm({ ...form, currentCityEn: e.target.value })} className="input-heritage" />
-              <input type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input-heritage" />
-              <select value={form.bloodGroup} onChange={(e) => setForm({ ...form, bloodGroup: e.target.value })} className="input-heritage">
-                {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'].map((g) => (
-                  <option key={g} value={g}>Blood Group: {g}</option>
-                ))}
-              </select>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="relative">
+              <Lock className="h-4 w-4 absolute left-3.5 top-3.5 text-[#8E7A74]" />
+              <input
+                required
+                type="password"
+                minLength={6}
+                placeholder={lang === 'gu' ? 'પાસવર્ડ *' : 'Password *'}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className="input-heritage pl-10"
+              />
             </div>
-            <textarea required rows={2} placeholder="Full Residential Address" value={form.addressEn} onChange={(e) => setForm({ ...form, addressEn: e.target.value })} className="input-heritage" />
-
-            {duplicates.length > 0 && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-800 text-xs space-y-1">
-                <div className="font-bold flex items-center gap-1.5"><AlertTriangle className="h-4 w-4" /> Possible Duplicate Family Warning</div>
-                {duplicates.map((d, i) => <div key={i}>• {d.reason}</div>)}
-              </div>
-            )}
-
-            <button type="submit" disabled={loading} className="btn-maroon w-full">
-              <ShieldCheck className="h-4 w-4" /> {loading ? 'Submitting...' : 'Submit for Admin Approval'}
-            </button>
-          </form>
-        )}
-
-        {step === 3 && result && (
-          <div className="text-center space-y-4 py-4">
-            <div className="h-16 w-16 rounded-full bg-forest-50 text-forest-600 mx-auto flex items-center justify-center">
-              <CheckCircle2 className="h-9 w-9" />
-            </div>
-            <h2 className="font-display text-2xl font-bold text-maroon-800 dark:text-cream-50">
-              Registration Submitted!
-            </h2>
-            <p className="text-sm text-[#6C5853] dark:text-[#C9B9B2] max-w-md mx-auto">
-              Your Family ID is <strong>{result.familyId}</strong> and Member ID is <strong>{result.memberId}</strong>. Our Super Admin will verify and activate your account shortly.
-            </p>
-            <div className="flex justify-center gap-3 pt-2">
-              <Link to="/" className="btn-maroon">Back to Home</Link>
-              <Link to="/login" className="btn-outline">Go to Login</Link>
+            <div className="relative">
+              <Lock className="h-4 w-4 absolute left-3.5 top-3.5 text-[#8E7A74]" />
+              <input
+                required
+                type="password"
+                minLength={6}
+                placeholder={lang === 'gu' ? 'કન્ફર્મ પાસવર્ડ *' : 'Confirm Password *'}
+                value={form.confirmPassword}
+                onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                className="input-heritage pl-10"
+              />
             </div>
           </div>
-        )}
+
+          <button type="submit" disabled={loading} className="btn-maroon w-full py-3">
+            <UserPlus className="h-4 w-4" />
+            {loading
+              ? lang === 'gu'
+                ? 'એકાઉન્ટ બની રહ્યું છે...'
+                : 'Creating Account...'
+              : lang === 'gu'
+              ? 'રજિસ્ટર કરો'
+              : 'Register & Continue'}
+          </button>
+        </form>
+
+        <p className="text-center text-xs text-[#6C5853] dark:text-[#C9B9B2]">
+          {lang === 'gu' ? 'પહેલેથી એકાઉન્ટ છે?' : 'Already have an account?'}{' '}
+          <Link to="/login" className="font-bold text-maroon-700 dark:text-gold-300 underline">
+            {lang === 'gu' ? 'લોગિન કરો' : 'Sign In'}
+          </Link>
+        </p>
       </div>
     </div>
   );

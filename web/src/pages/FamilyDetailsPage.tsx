@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Download,
   Droplets,
+  Edit3,
   GitFork,
   Mail,
   MapPin,
@@ -22,6 +23,7 @@ import { t } from '../i18n/translations';
 export const FamilyDetailsPage: React.FC = () => {
   const { familyId } = useParams();
   const lang = useSelector((s: RootState) => s.prefs.lang);
+  const authUser = useSelector((s: RootState) => s.auth.user);
   const [family, setFamily] = useState<Family | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,6 +139,11 @@ export const FamilyDetailsPage: React.FC = () => {
             <a href={`${API_BASE_URL}/families/${family.familyId}/export-pdf`} target="_blank" rel="noreferrer" className="btn-gold text-sm">
               <Download className="h-4 w-4" /> {t('common.downloadPdf', lang)}
             </a>
+            {authUser && (authUser.familyId === family.familyId || ['super_admin', 'village_admin'].includes(authUser.role)) && (
+              <Link to="/my-family" className="btn-outline text-sm border-gold-500 text-maroon-800 dark:text-gold-200">
+                <Edit3 className="h-4 w-4" /> {lang === 'gu' ? 'મારો પરિવાર એડિટ' : 'Edit My Family'}
+              </Link>
+            )}
           </div>
         </div>
       </div>

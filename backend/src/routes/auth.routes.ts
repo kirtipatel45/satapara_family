@@ -33,17 +33,17 @@ const loginSchema = z.object({
 
 const registerSchema = z.object({
   phone: z.string().min(10).max(16),
-  otp: z.string().length(6),
   password: z.string().min(6),
   fullNameEn: z.string().min(2),
-  fullNameGu: z.string().min(1).optional(),
+  fullNameGu: z.string().optional(),
   email: z.string().email().optional().or(z.literal('')),
-  villageId: z.string().min(1),
-  currentCityEn: z.string().min(2).default('Ahmedabad'),
+  otp: z.string().length(6).optional().or(z.literal('')),
+  villageId: z.string().optional(),
+  currentCityEn: z.string().optional(),
   currentCityGu: z.string().optional(),
-  addressEn: z.string().min(4),
+  addressEn: z.string().optional(),
   addressGu: z.string().optional(),
-  surnameEn: z.string().min(2).default('Satapara'),
+  surnameEn: z.string().default('Satapara'),
   surnameGu: z.string().optional(),
   gotra: z.string().optional(),
   bloodGroup: z.enum(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown']).default('Unknown'),
@@ -162,86 +162,99 @@ router.post(
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof registerSchema>;
     const phone = normalizePhone(body.phone);
-    const otpValid = await verifyOtp(phone, body.otp, 'register');
-    if (!otpValid) {
-      res.status(400).json({ success: false, message: 'Invalid or expired OTP. Please verify your mobile again.' });
-      return;
+    let phoneVerified = false;
+
+    if (body.otp) {
+      const otpValid = await verifyOtp(phone, body.otp, 'register');
+      if (!otpValid) {
+        res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
+        return;
+      }
+      phoneVerified = true;
     }
+
     const existing = await findOne<User>('users', (u) => normalizePhone(u.phone) === phone);
     if (existing) {
-      res.status(409).json({ success: false, message: 'Mobile number is already registered.' });
+      res.status(409).json({ success: false, message: 'This mobile number is already registered. Please sign in.' });
       return;
     }
 
-    const village = await findOne<Village>('villages', (v) => v.id === body.villageId);
-    if (!village) {
-      res.status(400).json({ success: false, message: 'Selected village not found.' });
-      return;
-    }
-
-    const duplicates = await checkFamilyDuplicates({
-      primaryPhone: phone,
-      headNameEn: body.fullNameEn,
-      surnameEn: body.surnameEn,
-      villageId: body.villageId,
-    });
-
-    const familyId = await generateNextCode('families', 'familyId', 'SP-FAM');
-    const memberId = await generateNextCode('members', 'memberId', 'SP-MEM');
     const fullNameGu = body.fullNameGu?.trim() || body.fullNameEn;
-    const surnameGu = body.surnameGu?.trim() || (body.surnameEn.toLowerCase() === 'satapara' ? 'સાતાપરા' : body.surnameEn);
+    let familyId: string | undefined;
+    let memberId: string | undefined;
+    let villageId: string | undefined;
+    let duplicates: Awaited<ReturnType<typeof checkFamilyDuplicates>> = [];
 
-    await insertOne<Family>('families', {
-      familyId,
-      familyNameEn: `${body.fullNameEn} Family`,
-      familyNameGu: `${fullNameGu} પરિવાર`,
-      surnameEn: body.surnameEn,
-      surnameGu,
-      headNameEn: body.fullNameEn,
-      headNameGu: fullNameGu,
-      headMemberId: memberId,
-      villageId: village.id,
-      villageNameEn: village.nameEn,
-      villageNameGu: village.nameGu,
-      currentCityEn: body.currentCityEn,
-      currentCityGu: body.currentCityGu || body.currentCityEn,
-      addressEn: body.addressEn,
-      addressGu: body.addressGu || body.addressEn,
-      primaryPhone: phone,
-      whatsappNumber: `91${phone}`,
-      email: body.email || undefined,
-      gotra: body.gotra || 'Kashyap',
-      kuldevi: 'Maa Umiya (Unjha)',
-      memberCount: 1,
-      registrationDate: new Date().toISOString().slice(0, 10),
-      verificationStatus: 'pending',
-    });
+    // Optionally create the family record if village & address are provided during registration
+    if (body.villageId && body.addressEn && body.addressEn.trim().length >= 4) {
+      const village = await findOne<Village>('villages', (v) => v.id === body.villageId);
+      if (village) {
+        villageId = village.id;
+        duplicates = await checkFamilyDuplicates({
+          primaryPhone: phone,
+          headNameEn: body.fullNameEn,
+          surnameEn: body.surnameEn,
+          villageId: village.id,
+        });
 
-    await insertOne<Member>('members', {
-      memberId,
-      familyId,
-      villageId: village.id,
-      villageNameEn: village.nameEn,
-      villageNameGu: village.nameGu,
-      fullNameEn: body.fullNameEn,
-      fullNameGu,
-      relationToHeadEn: 'Family Head',
-      relationToHeadGu: 'કુટુંબના મોભી',
-      isFamilyHead: true,
-      gender: body.gender,
-      dob: body.dob,
-      maritalStatus: 'married',
-      bloodGroup: body.bloodGroup,
-      isBloodDonor: false,
-      phone,
-      whatsappNumber: `91${phone}`,
-      email: body.email || undefined,
-      currentCityEn: body.currentCityEn,
-      currentCityGu: body.currentCityGu || body.currentCityEn,
-      isAlive: true,
-      generation: 1,
-      verificationStatus: 'pending',
-    });
+        familyId = await generateNextCode('families', 'familyId', 'SP-FAM');
+        memberId = await generateNextCode('members', 'memberId', 'SP-MEM');
+        const surnameGu = body.surnameGu?.trim() || (body.surnameEn.toLowerCase() === 'satapara' ? 'સાતાપરા' : body.surnameEn);
+        const cityEn = body.currentCityEn?.trim() || village.nameEn;
+
+        await insertOne<Family>('families', {
+          familyId,
+          familyNameEn: `${body.fullNameEn} Family`,
+          familyNameGu: `${fullNameGu} પરિવાર`,
+          surnameEn: body.surnameEn,
+          surnameGu,
+          headNameEn: body.fullNameEn,
+          headNameGu: fullNameGu,
+          headMemberId: memberId,
+          villageId: village.id,
+          villageNameEn: village.nameEn,
+          villageNameGu: village.nameGu,
+          currentCityEn: cityEn,
+          currentCityGu: body.currentCityGu || cityEn,
+          addressEn: body.addressEn.trim(),
+          addressGu: body.addressGu || body.addressEn.trim(),
+          primaryPhone: phone,
+          whatsappNumber: `91${phone}`,
+          email: body.email || undefined,
+          gotra: body.gotra || 'Kashyap',
+          kuldevi: 'Maa Umiya (Unjha)',
+          memberCount: 1,
+          registrationDate: new Date().toISOString().slice(0, 10),
+          verificationStatus: 'pending',
+        });
+
+        await insertOne<Member>('members', {
+          memberId,
+          familyId,
+          villageId: village.id,
+          villageNameEn: village.nameEn,
+          villageNameGu: village.nameGu,
+          fullNameEn: body.fullNameEn,
+          fullNameGu,
+          relationToHeadEn: 'Family Head',
+          relationToHeadGu: 'કુટુંબના મોભી',
+          isFamilyHead: true,
+          gender: body.gender,
+          dob: body.dob,
+          maritalStatus: 'married',
+          bloodGroup: body.bloodGroup,
+          isBloodDonor: false,
+          phone,
+          whatsappNumber: `91${phone}`,
+          email: body.email || undefined,
+          currentCityEn: cityEn,
+          currentCityGu: body.currentCityGu || cityEn,
+          isAlive: true,
+          generation: 1,
+          verificationStatus: 'pending',
+        });
+      }
+    }
 
     const passwordHash = await bcrypt.hash(body.password, 10);
     const user = await insertOne<User>('users', {
@@ -251,27 +264,30 @@ router.post(
       fullNameEn: body.fullNameEn,
       fullNameGu,
       role: 'member',
-      status: 'pending_approval',
-      phoneVerified: true,
+      status: 'approved', // Immediate login so member can add & manage their own family only
+      phoneVerified,
       familyId,
       memberId,
-      villageId: village.id,
+      villageId,
     });
+
+    const token = signToken(user);
 
     await writeAuditLog({
       actorId: user.id,
       actorName: user.fullNameEn,
       actorRole: 'member',
-      action: 'FAMILY_REGISTERED',
-      entityType: 'Family',
-      entityId: familyId,
-      details: `Self-registered via OTP. Potential duplicates flagged: ${duplicates.length}.`,
+      action: 'MEMBER_REGISTERED',
+      entityType: 'User',
+      entityId: user.id,
+      details: `Member registered (role: member). Family created: ${familyId || 'none yet'}.`,
     });
 
     res.status(201).json({
       success: true,
-      message: 'Registration submitted! Your account will be activated after Admin approval.',
+      message: 'Account created successfully! You can now add and manage your own family.',
       data: {
+        token,
         user: sanitizeUser(user),
         familyId,
         memberId,
