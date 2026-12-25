@@ -231,7 +231,7 @@ export async function seedMongoIfEmpty() {
   const userCount = await Models.User.countDocuments();
   if (userCount < seed.users.length) {
     for (const u of seed.users) {
-      const { id: _i, ...rest } = u;
+      const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = u;
       await Models.User.updateOne({ phone: rest.phone }, { $setOnInsert: rest }, { upsert: true });
     }
     seededAny = true;
